@@ -1,6 +1,6 @@
 // ── 시운전 도구 서비스워커 ─────────────────────────────
 // 업데이트할 때 바꿀 것은 build.py가 넣어 주는 VERSION 하나뿐입니다. (직접 고치지 마세요)
-const VERSION = '1.2';
+const VERSION = '1.4';
 const CACHE = 'speedtrial-' + VERSION;
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 

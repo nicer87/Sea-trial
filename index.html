@@ -1674,8 +1674,20 @@ paint();
 #vWx .tbl{margin:12px auto 0;background:var(--pan);border-radius:18px;padding:10px 0 4px}
 #vWx .tbl h2{font-size:15px;margin:0 12px 6px}
 #vWx .scroll{overflow-x:auto}
-#vWx table{border-collapse:collapse;width:100%;font-size:13px;min-width:520px}
-#vWx th,#vWx td{padding:6px 8px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}
+#vWx table{border-collapse:collapse;width:100%;font-size:13px}
+#vWx td small{display:block;font-size:11px;line-height:1.1}
+#vWx th small{display:block;font-size:11px;font-weight:400}
+#vWx .help{background:var(--pan);border-radius:14px;padding:8px 12px;font-size:13px;color:var(--mut)}
+#vWx .help summary{cursor:pointer;font-weight:700;color:var(--ink);min-height:28px;display:flex;align-items:center}
+#vWx .help p{margin:6px 0}
+#vWx .c i{font-style:normal;font-size:11px;font-weight:700;border:1px solid var(--line);border-radius:5px;padding:0 4px;color:var(--ink)}
+#vWx .srcn{font-size:12px;color:var(--mut)}
+#vWx .units{display:flex;align-items:center;gap:6px 8px;flex-wrap:wrap;font-size:13px;color:var(--mut);font-weight:700}
+#vWx .seg{display:flex;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+#vWx .seg button{border:0;border-radius:0;min-height:38px;min-width:46px;padding:0 10px;font-size:14px;font-weight:700;background:var(--pan)}
+#vWx .seg button[aria-pressed=true]{background:var(--ink);color:#06182a}
+#vWx .srcn:empty{display:none}
+#vWx th,#vWx td{padding:6px 5px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}
 #vWx th{color:var(--mut);font-weight:600;position:sticky;top:0;background:var(--pan)}
 #vWx th:first-child,#vWx td:first-child{text-align:left}
 #vWx tbody tr{cursor:pointer}
@@ -1734,14 +1746,24 @@ paint();
         <button id="wxtNow">지금</button>
       </div>
     </div>
+    <div class="units" role="group" aria-label="단위">
+      <span>바람</span><div class="seg" id="wxuW"><button data-u="kt">kt</button><button data-u="ms">m/s</button><button data-u="bft">Bft</button></div>
+      <span>해류</span><div class="seg" id="wxuC"><button data-u="kt">kt</button><button data-u="ms">m/s</button></div>
+    </div>
+    <details class="help"><summary>방향 기준 도움말 (from / toward)</summary>
+      <p><b>from</b> (바람·파도·스웰): 오는 방향입니다. 090°면 동쪽에서 불어오거나 밀려옵니다. 기상 관례입니다.</p>
+      <p><b>toward</b> (해류): 흘러가는 방향입니다. 090°면 동쪽으로 흐릅니다. 해양 관례입니다.</p>
+      <p>모든 각도는 진북 0°에서 시계방향입니다. 그림의 화살표는 모두 선박 쪽으로 들어오게 그리며, 해류는 흐르는 방향 그대로 화살표가 향합니다.</p>
+    </details>
     <div class="cards" id="wxcards"></div>
+    <div class="srcn" id="wxsrc"></div>
   </section>
 </main>
 
 
 <section class="wrap tbl" aria-label="3시간 간격 예보">
   <h2>3시간 간격 예보</h2>
-  <div class="scroll"><table class="num"><thead><tr><th>시각</th><th>바람 kt</th><th>파도 m</th><th>스웰 m</th><th>해류 kt</th><th>기압 hPa</th></tr></thead><tbody id="wxtb"></tbody></table></div>
+  <div class="scroll"><table class="num"><thead><tr><th>시각</th><th id="wxthW">바람 kt<small>from</small></th><th>파도 m<small>from</small></th><th>스웰 m<small>from</small></th><th id="wxthC">해류 kt<small>toward</small></th><th>기압<small>hPa</small></th></tr></thead><tbody id="wxtb"></tbody></table></div>
 </section>
 <div class="wrap hist">
   <label for="wxsnap">저장된 예보</label>
@@ -1769,7 +1791,7 @@ const KEEP_MS=365*864e5;          /* 저장 기간 1년 */
 const PREF='seawx-pref-v1';
 
 /* ── 설정 기억 ── */
-let P={area:'A',hdg:{},mode:'up'};
+let P={area:'A',hdg:{},mode:'up',wu:'kt',cu:'kt'};
 try{Object.assign(P,JSON.parse(localStorage.getItem(PREF)||'{}'))}catch(e){}
 const saveP=()=>{try{localStorage.setItem(PREF,JSON.stringify(P))}catch(e){}};
 
@@ -1795,24 +1817,30 @@ async function download(){
   const W='hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m,pressure_msl&wind_speed_unit=kn';
   const M='hourly=wave_height,wave_direction,wave_period,wind_wave_height,wind_wave_direction,wind_wave_period,swell_wave_height,swell_wave_direction,swell_wave_period&cell_selection=sea';
   const C='hourly=ocean_current_velocity,ocean_current_direction&cell_selection=sea';
-  const [w,m,c]=await Promise.all([
+  /* ECMWF 공개 WAM 자료에는 풍랑·스웰 분리값이 없음 → 비어 있으면 Open-Meteo 기본 파랑 모델 값으로 채움 */
+  const PT2='hourly=wind_wave_height,wind_wave_direction,wind_wave_period,swell_wave_height,swell_wave_direction,swell_wave_period&cell_selection=sea';
+  const [w,m,c,m2]=await Promise.all([
     get([`https://api.open-meteo.com/v1/ecmwf?${Q}&${W}&models=ecmwf_ifs`,`https://api.open-meteo.com/v1/forecast?${Q}&${W}&models=ecmwf_ifs025`]),
     get([`https://marine-api.open-meteo.com/v1/marine?${Q}&${M}&models=ecmwf_wam`,`https://marine-api.open-meteo.com/v1/marine?${Q}&${M}&models=ecmwf_wam025`]),
-    get([`https://marine-api.open-meteo.com/v1/marine?${Q}&${C}`]).catch(()=>null)
+    get([`https://marine-api.open-meteo.com/v1/marine?${Q}&${C}`]).catch(()=>null),
+    get([`https://marine-api.open-meteo.com/v1/marine?${Q}&${PT2}`]).catch(()=>null)
   ]);
   const out={};
   AREAS.forEach((a,i)=>{
-    const W1=w[i]||w[0],M1=m[i]||m[0],C1=c?(c[i]||c[0]):null,h=W1.hourly,u=W1.hourly_units||{};
+    const W1=w[i]||w[0],M1=m[i]||m[0],C1=c?(c[i]||c[0]):null,M2=m2?(m2[i]||m2[0]):null,h=W1.hourly,u=W1.hourly_units||{};
     const idx=(o)=>{const mp={};if(o)o.hourly.time.forEach((t,k)=>mp[t]=k);return mp};
-    const im=idx(M1),ic=idx(C1),cu=C1&&C1.hourly_units?C1.hourly_units.ocean_current_velocity:'km/h';
+    const im=idx(M1),ic=idx(C1),i2=idx(M2),cu=C1&&C1.hourly_units?C1.hourly_units.ocean_current_velocity:'km/h';
     const pick=(o,mp,key,t)=>{if(!o||mp[t]==null)return null;const v=o.hourly[key];return v?v[mp[t]]:null};
+    let alt=false;
+    const pp=(key,t)=>{const v=pick(M1,im,key,t);if(v!=null)return v;const v2=pick(M2,i2,key,t);if(v2!=null)alt=true;return v2};
     out[a.id]={grid:[W1.latitude,W1.longitude],time:h.time,rows:h.time.map((t,k)=>({
       ws:toKn(h.wind_speed_10m[k],u.wind_speed_10m),wd:h.wind_direction_10m[k],wg:toKn(h.wind_gusts_10m[k],u.wind_gusts_10m),p:h.pressure_msl[k],
       hs:pick(M1,im,'wave_height',t),hd:pick(M1,im,'wave_direction',t),hp:pick(M1,im,'wave_period',t),
-      wwh:pick(M1,im,'wind_wave_height',t),wwd:pick(M1,im,'wind_wave_direction',t),wwp:pick(M1,im,'wind_wave_period',t),
-      swh:pick(M1,im,'swell_wave_height',t),swd:pick(M1,im,'swell_wave_direction',t),swp:pick(M1,im,'swell_wave_period',t),
+      wwh:pp('wind_wave_height',t),wwd:pp('wind_wave_direction',t),wwp:pp('wind_wave_period',t),
+      swh:pp('swell_wave_height',t),swd:pp('swell_wave_direction',t),swp:pp('swell_wave_period',t),
       cv:toKn(pick(C1,ic,'ocean_current_velocity',t),cu),cd:pick(C1,ic,'ocean_current_direction',t)
     }))};
+    out[a.id].alt=alt;
   });
   return out;
 }
@@ -1845,11 +1873,17 @@ function relTxt(from,h){if(from==null)return '';const r=rel(from,h),a=Math.abs(r
 function curTxt(to,h){if(to==null)return '';const r=rel(to,h),a=Math.abs(r);
   if(a<=45)return `순조 (선수 쪽으로 흐름 ${Math.round(a)}°)`;if(a>=135)return `역조 (선미 쪽으로 흐름 ${Math.round(180-a)}°)`;return `횡류 (${r>0?'좌현→우현':'우현→좌현'})`}
 const f1=v=>v==null||!isFinite(v)?'–':v.toFixed(1);
+/* 단위: 내부 값은 모두 kt. 바람 kt·m/s·Bft, 해류 kt·m/s */
+const BFT=[1,4,7,11,17,22,28,34,41,48,56,64];
+const bft=kn=>{let b=0;while(b<12&&kn>=BFT[b])b++;return b};
+const UL={kt:'kt',ms:'m/s',bft:'Bft'};
+function spd(kn,u){if(kn==null||!isFinite(kn))return '–';if(u==='ms')return (kn/1.943844).toFixed(1);if(u==='bft')return String(bft(kn));return kn.toFixed(1)}
+const wU=()=>UL[P.wu]||'kt',cU=()=>P.cu==='ms'?'m/s':'kt';
 
 /* ── 그림 ── */
 const ELS=[
   {k:'ws',d:'wd',name:'바람',col:'var(--wind)',tail:168,unit:'kt',max:40},
-  {k:'wwh',d:'wwd',name:'파도',col:'var(--wave)',tail:150,unit:'m',max:4},
+  {k:'wwh',d:'wwd',fk:'hs',fd:'hd',name:'파도',col:'var(--wave)',tail:150,unit:'m',max:4},
   {k:'swh',d:'swd',name:'스웰',col:'var(--swell)',tail:132,unit:'m',max:4},
   {k:'cv',d:'cd',name:'해류',col:'var(--cur)',tail:114,unit:'kt',max:3,flow:true}
 ];
@@ -1866,7 +1900,7 @@ function draw(){
   /* 화살표: 들어오는 쪽(바깥) → 선박 쪽 */
   const lab=[];
   if(r)ELS.forEach(e=>{
-    const v=r[e.k],dd=r[e.d];if(v==null||dd==null)return;
+    let v=r[e.k],dd=r[e.d];if((v==null||dd==null)&&e.fk){v=r[e.fk];dd=r[e.fd]}if(v==null||dd==null)return;
     const from=e.flow?(dd+180)%360:dd,w=2.5+Math.min(v/e.max,1)*6;
     const [x1,y1]=P2(from,e.tail),[x2,y2]=P2(from,60),ang=Math.atan2(y2-y1,x2-x1),hl=8+w;
     const hx=x2-hl*Math.cos(ang),hy=y2-hl*Math.sin(ang),px=Math.sin(ang)*(hl*.6),py=-Math.cos(ang)*(hl*.6);
@@ -1882,10 +1916,10 @@ function draw(){
   lab.forEach(L=>{const a=Math.atan2(L.y-C,L.x-C),tx=-Math.sin(a),ty=Math.cos(a);let x,y;
     for(const o of [0,1,-1,2,-2,3,-3,4,-4]){x=Math.min(Math.max(L.x+tx*o*24,32),328);y=Math.min(Math.max(L.y+ty*o*24,14),340);if(!placed.some(q=>Math.abs(q[0]-x)<62&&Math.abs(q[1]-y)<22))break}
     placed.push([x,y]);if(Math.hypot(x-L.x,y-L.y)>6)s+=`<line x1="${L.x}" y1="${L.y}" x2="${x}" y2="${y}" stroke="${L.e.col}" stroke-opacity=".6"/>`;
-    const txt=`${L.e.name} ${f1(L.v)}${L.e.unit}`;
+    const txt=L.e.k==='ws'?`${L.e.name} ${spd(L.v,P.wu)}${P.wu==='bft'?' Bft':wU()}`:L.e.k==='cv'?`${L.e.name} ${spd(L.v,P.cu)}${cU()}`:`${L.e.name} ${f1(L.v)}${L.e.unit}`;
     s+=`<g><rect x="${x-30}" y="${y-11}" width="60" height="20" rx="6" fill="#06182a" fill-opacity=".85" stroke="${L.e.col}"/><text x="${x}" y="${y+4}" text-anchor="middle" font-size="11.5" font-weight="700" fill="${L.e.col}">${txt}</text></g>`});
   if(!r)s+=`<text x="${C}" y="${C+80}" text-anchor="middle" fill="#8fb0c4" font-size="13">예보를 받으면 방향이 표시됩니다</text>`;
-  s+=`<text x="${C}" y="356" text-anchor="middle" font-size="11" fill="#8fb0c4">HDG ${n0(h)} · 바람·파도·스웰은 오는 쪽, 해류는 흐르는 방향</text>`;
+  s+=`<text x="${C}" y="356" text-anchor="middle" font-size="11" fill="#8fb0c4">HDG ${n0(h)} · 바람·파도·스웰 from · 해류 toward</text>`;
   svg.innerHTML=s;
 }
 
@@ -1893,13 +1927,14 @@ function draw(){
 function cards(){
   const D=data(),r=D&&D.rows[TI],h=hdg(),pr=D&&TI>=3?D.rows[TI-3]:null;
   const card=(col,t,v,u,d,rl)=>`<div class="c" style="--k:${col}"><h2>${t}</h2><div class="v num">${v}<small>${u}</small></div><div class="d num">${d}</div>${rl?`<div class="r">${rl}</div>`:''}</div>`;
+  $('src').textContent=D&&D.alt?'풍랑·스웰 값: ECMWF 공개 자료에는 분리값이 없어 Open-Meteo 기본 파랑 모델 값입니다. 합성 유의파고는 ECMWF WAM.':'';
   if(!r){$('cards').innerHTML='';return}
   const dp=pr&&r.p!=null&&pr.p!=null?r.p-pr.p:null;
   $('cards').innerHTML=
-    card('var(--wind)','바람',f1(r.ws),'kt',`${n0(r.wd)} ${pt(r.wd)}에서 · 돌풍 ${f1(r.wg)} kt`,relTxt(r.wd,h))+
-    card('var(--cur)','해류',f1(r.cv),'kt',`${n0(r.cd)} ${pt(r.cd)} 쪽으로 흐름`,curTxt(r.cd,h))+
-    card('var(--wave)','파도 (풍랑)',f1(r.wwh),'m',`${n0(r.wwd)} ${pt(r.wwd)}에서 · ${f1(r.wwp)} s<br>합성 유의파고 ${f1(r.hs)} m`,relTxt(r.wwd,h))+
-    card('var(--swell)','스웰',f1(r.swh),'m',`${n0(r.swd)} ${pt(r.swd)}에서 · ${f1(r.swp)} s`,relTxt(r.swd,h))+
+    card('var(--wind)','바람',spd(r.ws,P.wu),wU(),`${n0(r.wd)} <i>from</i> · 돌풍 ${spd(r.wg,P.wu)} ${wU()}${P.wu==='bft'?`<br>${f1(r.ws)} kt · 돌풍 ${f1(r.wg)} kt`:''}`,relTxt(r.wd,h))+
+    card('var(--cur)','해류',spd(r.cv,P.cu),cU(),`${n0(r.cd)} <i>toward</i>`,curTxt(r.cd,h))+
+    card('var(--wave)','파도 (풍랑)',f1(r.wwh),'m',`${n0(r.wwd)} <i>from</i> · ${f1(r.wwp)} s<br>합성 유의파고 ${f1(r.hs)} m<br>합성 방향 ${n0(r.hd)} <i>from</i>`,relTxt(r.wwd,h))+
+    card('var(--swell)','스웰',f1(r.swh),'m',`${n0(r.swd)} <i>from</i> · ${f1(r.swp)} s`,relTxt(r.swd,h))+
     `<div class="c p" style="--k:#c9d6df"><div><h2>기압 (해면)</h2><div class="v num">${r.p==null?'–':r.p.toFixed(1)}<small>hPa</small></div></div><div class="d num">${dp==null?'':`3시간 ${dp>=0?'+':''}${dp.toFixed(1)} hPa ${dp<=-3?'· 급하강 주의':dp>0.5?'· 상승':dp<-0.5?'· 하강':'· 거의 변화 없음'}`}</div></div>`;
 }
 
@@ -1920,7 +1955,7 @@ function table(){
   const st=Math.max(0,nowIdx()-(nowIdx()%3));let h='',day='';
   for(let k=st;k<D.time.length;k+=3){const t=D.time[k],r=D.rows[k],dy=t.slice(0,10);
     if(dy!==day){day=dy;h+=`<tr class="day"><td colspan="6">${tLabel(t).split(' ')[0]}</td></tr>`}
-    h+=`<tr data-i="${k}" class="${k===TI?'on':''}"><td>${t.slice(11,16)}</td><td>${f1(r.ws)} <small>${pt(r.wd)}</small></td><td>${f1(r.wwh)} <small>${pt(r.wwd)}</small></td><td>${f1(r.swh)} <small>${pt(r.swd)}</small></td><td>${f1(r.cv)} <small>→${pt(r.cd)}</small></td><td>${r.p==null?'–':r.p.toFixed(0)}</td></tr>`}
+    h+=`<tr data-i="${k}" class="${k===TI?'on':''}"><td>${t.slice(11,16)}</td><td>${spd(r.ws,P.wu)}<small>${n0(r.wd)}</small></td><td>${f1(r.wwh)}<small>${n0(r.wwd)}</small></td><td>${f1(r.swh)}<small>${n0(r.swd)}</small></td><td>${spd(r.cv,P.cu)}<small>${n0(r.cd)}</small></td><td>${r.p==null?'–':r.p.toFixed(0)}</td></tr>`}
   tb.innerHTML=h;
 }
 
@@ -1950,7 +1985,14 @@ function mapDraw(){
   $('mapG').innerHTML=g;
 }
 $('map').addEventListener('click',e=>{const m=e.target.closest('[data-a]');if(!m)return;P.area=m.dataset.a;saveP();if(!userMovedTime)TI=nowIdx();render()});
-function render(){if(document.activeElement!==$('hdg'))$('hdg').value=hdg();head();mapDraw();timeUI();draw();cards();table()}
+function unitsUI(){
+  $('uW').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.u===(P.wu||'kt')));
+  $('uC').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.u===(P.cu||'kt')));
+  $('thW').innerHTML=`바람 ${wU()}<small>from</small>`;$('thC').innerHTML=`해류 ${cU()}<small>toward</small>`;
+}
+$('uW').onclick=e=>{const b=e.target.closest('[data-u]');if(!b)return;P.wu=b.dataset.u;saveP();render()};
+$('uC').onclick=e=>{const b=e.target.closest('[data-u]');if(!b)return;P.cu=b.dataset.u;saveP();render()};
+function render(){unitsUI();if(document.activeElement!==$('hdg'))$('hdg').value=hdg();head();mapDraw();timeUI();draw();cards();table()}
 
 function msg(html){const m=$('msg');m.innerHTML=html;m.style.display=html?'block':'none'}
 
