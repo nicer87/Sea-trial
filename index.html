@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#061c2b">
 <title>시운전 도구</title>
 <meta name="claude:search" content="선박 시운전(Speed trial)을 위한 도구 모음입니다. 흘수와 배수량을 맞추는 DRAFT MEAS, Approach·계측·터닝을 그림으로 진행하는 APPROACH RUN, 시운전 해역의 바람·해류·파도·스웰 방향을 선박 기준으로 보여 주는 해역 날씨가 들어 있습니다. 데이터는 호선별로 기기에 저장됩니다.">
@@ -108,6 +108,9 @@ window.ST=(()=>{
 </script>
 <!--HOME-->
 <style>
+/* 두 번 탭 확대 방지: 빠른 연속 탭은 그대로 클릭으로 처리 */
+html,body,button,a,input,select,label,summary,[data-go]{touch-action:manipulation}
+html{-webkit-text-size-adjust:100%}
 .view{position:fixed;inset:0;display:none}
 .view.on{display:block}
 #vHome,#vDraft{overflow-y:auto;-webkit-overflow-scrolling:touch}
@@ -201,8 +204,8 @@ window.ST=(()=>{
 
 <!--DRAFT-->
 <style>
-#vDraft .wrap{max-width:560px;margin:0 auto;padding:max(10px,env(safe-area-inset-top)) 10px max(24px,env(safe-area-inset-bottom))}
-#vDraft .hdr{display:flex;align-items:center;gap:8px;position:sticky;top:0;z-index:3;background:var(--bg);padding:6px 0 8px}
+#vDraft .wrap{max-width:560px;margin:0 auto;padding:0 10px max(24px,env(safe-area-inset-bottom))}
+#vDraft .hdr{display:flex;align-items:center;gap:8px;position:sticky;top:0;z-index:3;background:var(--bg);padding:max(10px,calc(env(safe-area-inset-top) + 4px)) 0 8px}
 #vDraft .hdr h2{margin:0;font-size:20px;letter-spacing:.02em}
 #vDraft .hdr .s{margin-left:auto;font-size:12px;color:var(--mut)}
 #vDraft .sec,#dsOv .sec{background:var(--scr);border-radius:18px;padding:14px 12px;margin-top:10px}
@@ -386,8 +389,8 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 <style>
 #dsOv{position:fixed;inset:0;z-index:20;background:var(--bg);display:none;overflow-y:auto}
 #dsOv.on{display:block}
-#dsOv .wrap{max-width:560px;margin:0 auto;padding:max(10px,env(safe-area-inset-top)) 10px max(24px,env(safe-area-inset-bottom))}
-#dsOv .hdr{display:flex;align-items:center;gap:8px;position:sticky;top:0;z-index:3;background:var(--bg);padding:6px 0 8px}
+#dsOv .wrap{max-width:560px;margin:0 auto;padding:0 10px max(24px,env(safe-area-inset-bottom))}
+#dsOv .hdr{display:flex;align-items:center;gap:8px;position:sticky;top:0;z-index:3;background:var(--bg);padding:max(10px,calc(env(safe-area-inset-top) + 4px)) 0 8px}
 #dsOv .hdr h2{margin:0;font-size:20px}
 #dsOv .mk{width:100%;border-collapse:collapse}
 #dsOv .mk th{font-size:12px;padding:4px}
@@ -1624,7 +1627,7 @@ paint();
 #vWx .num{font-variant-numeric:tabular-nums}
 #vWx .wrap{max-width:1100px;margin:0 auto;padding:0 14px}
 @media (prefers-reduced-motion:reduce){#vWx *,#vWx *::before,#vWx *::after{animation:none!important;transition:none!important}}
-#vWx header{padding:14px 0 8px}
+#vWx header.wrap{position:sticky;top:0;z-index:6;background:var(--bg);padding:calc(env(safe-area-inset-top) + 10px) max(14px,env(safe-area-inset-right)) 8px max(14px,env(safe-area-inset-left));box-shadow:0 6px 14px rgba(0,0,0,.25)}
 #vWx header .row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 #vWx h1{font-size:clamp(24px,6.5vw,34px);line-height:1.05;margin:0;font-weight:800;letter-spacing:-.01em}
 #vWx .st{font-size:13px;color:var(--mut);margin-top:6px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
@@ -1682,6 +1685,9 @@ paint();
 #vWx .help p{margin:6px 0}
 #vWx .c i{font-style:normal;font-size:11px;font-weight:700;border:1px solid var(--line);border-radius:5px;padding:0 4px;color:var(--ink)}
 #vWx .srcn{font-size:12px;color:var(--mut)}
+#vWx .credit{display:grid;gap:3px;font-size:12px;line-height:1.45;color:var(--mut);padding-bottom:28px}
+#vWx .credit b{color:var(--ink);font-size:13px}
+#vWx .credit a{color:var(--wave)}
 #vWx .units{display:flex;align-items:center;gap:6px 8px;flex-wrap:wrap;font-size:13px;color:var(--mut);font-weight:700}
 #vWx .seg{display:flex;border:1px solid var(--line);border-radius:12px;overflow:hidden}
 #vWx .seg button{border:0;border-radius:0;min-height:38px;min-width:46px;padding:0 10px;font-size:14px;font-weight:700;background:var(--pan)}
@@ -1769,6 +1775,14 @@ paint();
   <label for="wxsnap">저장된 예보</label>
   <select id="wxsnap"></select>
   <span>받은 예보는 이 기기에 저장되고 1년이 지나면 자동으로 지워집니다.</span>
+</div>
+<div class="wrap credit">
+  <b>자료 출처</b>
+  <span>바람·기압·합성 파고: ECMWF IFS·WAM 예보 © European Centre for Medium-Range Weather Forecasts (ECMWF), CC BY 4.0, Open-Meteo(open-meteo.com) 경유. 앱에서 단위 변환·시간 선택 등으로 가공해 표시합니다.</span>
+  <span id="wxcrAlt">풍랑·스웰: ECMWF 값이 없을 때 Open-Meteo 기본 파랑 모델 값, CC BY 4.0.</span>
+  <span>해류: Copernicus Marine Service (Météo-France SMOC), Open-Meteo 경유.</span>
+  <span>해안선 지도: Natural Earth (퍼블릭 도메인).</span>
+  <span>라이선스: <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">creativecommons.org/licenses/by/4.0</a></span>
 </div>
 
 
@@ -1894,7 +1908,7 @@ function draw(){
   [168,120,72].forEach(rr=>s+=`<circle cx="${C}" cy="${C}" r="${rr}" fill="none" stroke="#fff" stroke-opacity="${rr===168?.22:.08}"/>`);
   for(let g=0;g<360;g+=10){const [x1,y1]=P2(g,168),[x2,y2]=P2(g,g%30?163:158);s+=`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#fff" stroke-opacity="${g%30?.25:.5}"/>`}
   /* 방위 글자: 북쪽 표시 */
-  [['N',0],['E',90],['S',180],['W',270]].forEach(([t,g])=>{const [x,y]=P2(g,178);s+=`<text x="${x}" y="${y+4}" text-anchor="middle" font-size="12" font-weight="800" fill="${t==='N'?'#ff6b6b':'#8fb0c4'}">${t}</text>`});
+  [['N',0],['E',90],['S',180],['W',270]].forEach(([t,g])=>{const [x,y]=P2(g,178);s+=`<text x="${x}" y="${y+5}" text-anchor="middle" font-size="15" font-weight="800" fill="${t==='N'?'#ff6b6b':'#cfe0ea'}">${t}</text>`});
   /* 선박 기준 상대각 표시 */
   if(up){[['선수',0],['우현',90],['선미',180],['좌현',270]].forEach(([t,g])=>{const a=(g-90)*Math.PI/180,x=C+92*Math.cos(a),y=C+92*Math.sin(a);s+=`<text x="${x}" y="${y+4}" text-anchor="middle" font-size="11" fill="#fff" fill-opacity=".45">${t}</text>`})}
   /* 화살표: 들어오는 쪽(바깥) → 선박 쪽 */
