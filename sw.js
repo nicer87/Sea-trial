@@ -1,30 +1,16 @@
-// ── 시운전 도구 서비스워커 ─────────────────────────────
-// 업데이트할 때 바꿀 것은 build.py가 넣어 주는 VERSION 하나뿐입니다. (직접 고치지 마세요)
-const VERSION = '1.6';
-const CACHE = 'speedtrial-' + VERSION;
-const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
-
-self.addEventListener('install', e => {
-  // 새 버전은 설치만 해 두고, 사용자가 '업데이트'를 누르면 적용(시험 도중 갑자기 바뀌지 않도록)
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)));
-});
-self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys()
-    .then(ks => Promise.all(ks.filter(k => k.startsWith('speedtrial-') && k !== CACHE).map(k => caches.delete(k))))
-    .then(() => self.clients.claim()));
-});
-self.addEventListener('message', e => {
-  if (e.data === 'SKIP_WAITING') self.skipWaiting();
-  if (e.data === 'VERSION' && e.source) e.source.postMessage({ version: VERSION });
-});
-// 온라인이면 최신 파일, 오프라인이면 저장된 파일 (네트워크 우선 → 캐시)
-self.addEventListener('fetch', e => {
-  const r = e.request;
-  if (r.method !== 'GET' || new URL(r.url).origin !== location.origin) return;
-  e.respondWith(
-    fetch(r).then(res => {
-      if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(r, copy)); }
-      return res;
-    }).catch(() => caches.match(r, { ignoreSearch: true }).then(m => m || caches.match('./index.html')))
-  );
-});
+/* 앱 파일을 폰에 저장해 통신 없이 열리게 함. build.py가 만듦(직접 고치지 않음)
+   H: 파일과 지문. 받은 파일의 지문이 맞을 때만 저장하므로, 올리는 중이거나 받다 끊겨도 옛 파일과 섞이지 않음. 이미 받은 파일과 바뀌지 않은 파일은 다시 받지 않음
+   새 버전은 받아만 두고, 앱의 설정에서 업데이트를 눌러야 바뀜. 같은 주소의 다른 앱 저장분은 건드리지 않음 */
+const V="2.0.0",C='stm-'+V,H={"icon-180.png":"4eac5eb4bcb17eec518d","icon-192.png":"f167bd71f42198388c11","icon-512.png":"c3039fb1c1117ed29793","./":"ac5dd28e40e23c043433","lrm-allowed.js":"5a82a672d1ea9db25ca9","lrm-lrm.css":"d03208e5be177b4d1cc4","lrm-lrm.js":"5dbe4694de75683b516d","lrm-v2.css":"0303ce226358d0ded7c6","manifest.webmanifest":"f4b5cb67c464e95594bf","td-anim.js":"468bb3c88a0deb209675","td-berth.css":"7ba93bf2ad6fbe6649bd","td-berth.js":"d10bfbfd4b9ccc44efea","td-berthmap.js":"4da77c3f424856fcd176","td-contour.js":"ae6cf6222161a6c97d3a","td-depth.js":"81ae3f10b9f0b7675027","td-depthgrid.js":"1d04de4a51d1bcec1864","td-enter.js":"6f1680d0d19f090a5c54","td-gps.js":"95b106226d0c75dd7557","td-install.css":"5e8d90e09fd33278a569","td-install.js":"2912aa2a857220f6a955","td-license.css":"45066b3a350d0f2c6caf","td-license.js":"63c9c189e0b2b9d79351","td-more.js":"08f027434724905c254a","td-net.js":"b3f0970f96e441177d89","td-places.js":"d603e06e56c06b555640","td-settings.css":"7912831af067744da627","td-settings.js":"290f6216fb9eaacfcb3a","td-splash.js":"b2a5adef90336c5ec17d","td-start.css":"00b173545c55d46c8714","td-start.js":"eeaa07ade898a86ec60e","td-theme.css":"a13d45777b5953b4a2cc","td-update.js":"422dd9ff21e54b2bee63","td-wx2.css":"4e14dddf9013b378c575","td-wx2.js":"5b6890b1c5f564a12497","td-zones.js":"448f111e8de6316e2c91"},IMG=["img-bf0.jpg", "img-bf1.jpg", "img-bf2.jpg", "img-bf3.jpg", "img-bf4.jpg", "img-bf5.jpg", "img-bf6.jpg", "img-bf7.jpg"],OLD='speedtrial-';
+const sha=async b=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',b))].map(x=>x.toString(16).padStart(2,'0')).join('').slice(0,20);
+async function get(f,cache){const c=new AbortController(),t=setTimeout(()=>c.abort(),90000);try{const r=await fetch(new Request(f,{cache,signal:c.signal}));if(!r.ok)throw Error(r.status);return{b:await r.arrayBuffer(),t:r.headers.get('content-type')||''}}finally{clearTimeout(t)}}
+async function add(c,f){if(await c.match(f))return;
+  for(const k of await caches.keys())if(k.startsWith('stm-')&&k!==C){const r=await(await caches.open(k)).match(f);if(r&&await sha(await r.clone().arrayBuffer())===H[f]){await c.put(f,r);return}}
+  for(let a=0;;a++)try{const x=await get(f,a?'reload':'no-cache');if(H[f]&&await sha(x.b)!==H[f])throw Error('old '+f);await c.put(f,new Response(x.b,{headers:{'Content-Type':x.t}}));return}catch(e){if(a>=2)throw e;await new Promise(r=>setTimeout(r,1500*(a+1)))}}
+const all=async(c,L)=>{L=[...L];let bad;await Promise.all([0,1,2].map(async()=>{while(L.length&&!bad)try{await add(c,L.shift())}catch(e){bad=e}}));if(bad)throw bad};
+self.addEventListener('install',e=>e.waitUntil((async()=>{const c=await caches.open(C);await all(c,['./','config.js',...Object.keys(H).filter(f=>f!=='./')]);if((await caches.keys()).some(k=>k.startsWith(OLD)))self.skipWaiting()})()));   /* 예전 앱(시운전 도구 1.x)에서 넘어올 때는 바로 바꿈 */
+self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(n=>n.startsWith(OLD)||n.startsWith('stm-')&&n!==C).map(n=>caches.delete(n)))).then(()=>self.clients.claim())));
+self.addEventListener('message',e=>{if(e.data==='skip'||e.data==='SKIP_WAITING')self.skipWaiting();
+  if(e.data==='img')e.waitUntil(caches.open(C).then(async c=>{for(const f of IMG)if(!await c.match(f))try{const x=await get(f,'no-cache');await c.put(f,new Response(x.b,{headers:{'Content-Type':x.t}}))}catch(_){break}}))});   /* 사진은 앱이 열린 뒤 천천히 받음 */
+self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.method!=='GET'||u.origin!==location.origin||!u.href.startsWith(self.registration.scope)||u.pathname.endsWith('/version.json')||u.searchParams.has('fresh'))return;
+  e.respondWith(caches.open(C).then(c=>c.match(e.request.mode==='navigate'?'./':e.request,{ignoreSearch:true})).then(r=>r||fetch(e.request)))});
